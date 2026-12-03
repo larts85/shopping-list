@@ -1021,6 +1021,7 @@ export default function List() {
   ).length;
   const purchasedTotal = getPurchasedTotal(products, listDiscount);
   const purchaseActionLabel = getPurchaseActionLabel(products);
+  const urgentProducts = products.filter((product) => product.urgentPurchase);
   const orderedGroups = getOrderedShoppingGroups(categories, list);
   return (
     <div className="space-y-6">
@@ -1044,6 +1045,57 @@ export default function List() {
         <p role="status" className="text-sm text-zinc-600">
           {status}
         </p>
+      )}
+      {!isLoading && urgentProducts.length > 0 && (
+        <section
+          aria-labelledby="urgent-products-heading"
+          className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50 shadow-sm"
+        >
+          <h2
+            id="urgent-products-heading"
+            className="flex items-center gap-2 border-b border-amber-200 px-4 py-4 font-semibold text-amber-950 sm:px-6"
+          >
+            <RiFlashlightFill aria-hidden="true" className="text-amber-600" />
+            Productos urgentes
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800">
+              {urgentProducts.length}
+            </span>
+          </h2>
+          <ul className="divide-y divide-amber-100">
+            {urgentProducts.map((product) => (
+              <li key={product.id} className="px-4 py-1 sm:px-6">
+                <button
+                  type="button"
+                  disabled={
+                    !canEditList ||
+                    isLoading ||
+                    purchaseBusy ||
+                    !!purchaseConfirmation ||
+                    pendingSaveCount > 0
+                  }
+                  onClick={() => handleOpenModal(product)}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-lg text-left text-sm disabled:cursor-not-allowed"
+                  aria-label={`${product.comprado === "1" ? "Desmarcar comprado" : "Marcar como comprado"}: ${product.name}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-5 shrink-0 items-center justify-center rounded-full border ${product.comprado === "1" ? "border-zinc-900 bg-zinc-900 text-xs text-white" : "border-amber-400 bg-white"}`}
+                  >
+                    {product.comprado === "1" ? "✓" : ""}
+                  </span>
+                  <span
+                    className={`min-w-0 flex-1 break-words ${product.comprado === "1" ? "text-zinc-500 line-through" : "font-medium text-zinc-900"}`}
+                  >
+                    {product.name}
+                  </span>
+                  <span className="shrink-0 text-xs text-amber-800">
+                    {categories.find((category) => category.id === product.id_category)?.name}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {autoSaveError && (
         <div className="error-notice" role="alert">

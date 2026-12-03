@@ -79,5 +79,11 @@ jobs:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile --ignore-scripts --non-interactive
-      - run: yarn audit --groups dependencies --level high
+      - name: Audit dependency severity
+        run: |
+          set +e
+          yarn audit --groups dependencies --json > "$RUNNER_TEMP/yarn-audit.jsonl"
+          audit_status=$?
+          set -e
+          node scripts/verify-yarn-audit.mjs "$RUNNER_TEMP/yarn-audit.jsonl" "$audit_status"
 
