@@ -21,11 +21,11 @@ if (!summary?.vulnerabilities) {
 
 const counts = summary.vulnerabilities;
 const expectedExitCode =
-  counts.info +
-  counts.low * 2 +
-  counts.moderate * 4 +
-  counts.high * 8 +
-  counts.critical * 16;
+  (counts.info > 0 ? 1 : 0) |
+  (counts.low > 0 ? 2 : 0) |
+  (counts.moderate > 0 ? 4 : 0) |
+  (counts.high > 0 ? 8 : 0) |
+  (counts.critical > 0 ? 16 : 0);
 
 if (auditExitCode !== expectedExitCode) {
   throw new Error(
