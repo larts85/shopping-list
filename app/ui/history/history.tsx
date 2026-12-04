@@ -10,6 +10,12 @@ import HistoryStatsModal from "./historyStatsModal";
 import { purchaseDate, purchaseHistoryGroupKey } from "@/app/lib/purchaseHistory";
 import type { HistoryItem } from "./historyTypes";
 
+function compareHistoryOrder(left: HistoryItem, right: HistoryItem) {
+  const dateOrder = Date.parse(right.purchasedAt) - Date.parse(left.purchasedAt);
+  if (dateOrder !== 0) return dateOrder;
+  return left.id === right.id ? 0 : left.id < right.id ? 1 : -1;
+}
+
 export default function History() {
   const router = useRouter();
   const [items, setItems] = useState<HistoryItem[]>([]);
@@ -131,7 +137,7 @@ export default function History() {
                 };
               }
               return item;
-            }));
+            }).sort(compareHistoryOrder));
             setEditing(null);
           }}
         />
