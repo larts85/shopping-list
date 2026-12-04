@@ -2291,6 +2291,7 @@ try {
       name: "Queso editado",
       description: "Sin sal",
       cantidad: 2,
+      medida: 0.5,
       unit: "un",
       precio: 42,
       precio_total: 84,
@@ -2309,6 +2310,9 @@ try {
   assert.equal(editedPurchaseMetadata.purchasedAt, editedPurchaseAt);
   assert.equal(editedPurchaseMetadata.purchase.id_category, "user-category");
   assert.equal(editedPurchaseMetadata.purchase.category_name, "Higiene");
+  assert.equal(editedPurchaseMetadata.purchase.medida, 0.5);
+  assert.equal(editedPurchaseMetadata.purchase.precio_kg, 84);
+  assert.equal(editedPurchaseMetadata.purchase.kg_total, 1);
   const persistedPurchaseGroup = await db.query(
     `select purchase->>'purchase_name' as purchase_name,purchase->>'list_name' as list_name,purchased_at
      from preview_lists.historical where list_id=$1 and purchase->>'purchase_id'=$2`,
@@ -2320,6 +2324,13 @@ try {
     assert.equal(row.list_name, "Lista histórica renombrada");
     assert.equal(row.purchased_at.toISOString(), editedPurchaseAt);
   }
+  const persistedMeasure = await db.query(
+    "select purchase->>'medida' as medida,purchase->>'precio_kg' as precio_kg,purchase->>'kg_total' as kg_total from preview_lists.historical where id=$1",
+    [archived.id],
+  );
+  assert.equal(Number(persistedMeasure.rows[0].medida), 0.5);
+  assert.equal(Number(persistedMeasure.rows[0].precio_kg), 84);
+  assert.equal(Number(persistedMeasure.rows[0].kg_total), 1);
   await db.query("delete from preview_lists.historical where id=$1", [historicalGroupSiblingId]);
   const refreshedHistory = await req(
     "/api/historical/get-historical",
@@ -2333,7 +2344,15 @@ try {
   assert.equal(refreshedPurchase.listName, "Lista histórica renombrada");
   assert.equal(refreshedPurchase.purchase.purchase_name, "Compra renombrada");
   assert.equal(refreshedPurchase.purchasedAt, editedPurchaseAt);
-  checks += 16;
+  checks += 22;
+  await req(
+    "/api/historical/item",
+    "PATCH",
+    { id: archived.id, name: "Queso editado", description: "Sin sal", cantidad: 2, medida: 0, unit: "un", precio: 42 },
+    user,
+    400,
+    own. list.id,
+  );
   await req(
     "/api/historical/item",
     "PATCH",

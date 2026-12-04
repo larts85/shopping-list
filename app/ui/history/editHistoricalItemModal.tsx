@@ -55,6 +55,7 @@ export default function EditHistoricalItemModal({
     String(purchase.description ?? ""),
   );
   const [cantidad, setCantidad] = useState(String(purchase.cantidad ?? "1"));
+  const [medida, setMedida] = useState(String(purchase.medida ?? "1"));
   const [unit, setUnit] = useState<Unit>(
     isUnit(purchase.unit) ? purchase.unit : "un",
   );
@@ -111,12 +112,17 @@ export default function EditHistoricalItemModal({
       return;
     }
     const quantity = Number(cantidad);
+    const measure = Number(medida);
     const price = precio === "" ? null : Number(precio);
     const totalPrice = precioTotal === "" ? null : Number(precioTotal);
     const productDiscount = discountValue === "" ? null : Number(discountValue);
     const listDiscount = listDiscountValue === "" ? null : Number(listDiscountValue);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       setError("La cantidad debe ser mayor que cero.");
+      return;
+    }
+    if (!Number.isFinite(measure) || measure <= 0) {
+      setError("La medida por unidad debe ser mayor que cero.");
       return;
     }
     if (requiresWholeQuantity(unit) && !Number.isInteger(quantity)) {
@@ -144,7 +150,7 @@ export default function EditHistoricalItemModal({
           "content-type": "application/json",
           "X-List-ID": item.listId,
         },
-        body: JSON.stringify({ id: item.id, name, description, cantidad: quantity, unit, precio: price, precio_total: totalPrice, discount_type: discountType || null, discount_value: discountType ? productDiscount : null, list_discount_type: listDiscountType || null, list_discount_value: listDiscountType ? listDiscount : null, purchase_name: purchaseName.trim(), list_name: listName.trim(), purchased_at: date.toISOString(), id_category: categoryId || null }),
+        body: JSON.stringify({ id: item.id, name, description, cantidad: quantity, medida: measure, unit, precio: price, precio_total: totalPrice, discount_type: discountType || null, discount_value: discountType ? productDiscount : null, list_discount_type: listDiscountType || null, list_discount_value: listDiscountType ? listDiscount : null, purchase_name: purchaseName.trim(), list_name: listName.trim(), purchased_at: date.toISOString(), id_category: categoryId || null }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "No se pudieron guardar los cambios.");
@@ -239,6 +245,10 @@ export default function EditHistoricalItemModal({
             />
           </div>
         </div>
+        <label className="block text-sm font-medium">
+          Medida por unidad de compra
+          <input className="field mt-2" type="number" min="0.000001" step="any" value={medida} onChange={(event) => setMedida(event.target.value)} required disabled={saving} />
+        </label>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium">
             Precio por unidad (opcional)

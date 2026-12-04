@@ -142,6 +142,8 @@ export async function updateHistoricalItem(
   const name = text(values.name);
   const hasCategoryId = Object.hasOwn(values, "id_category");
   const categoryId = !hasCategoryId || values.id_category == null || values.id_category === "" ? null : text(values.id_category);
+  const hasMedida = Object.hasOwn(values, "medida");
+  const medida = hasMedida ? positive(values.medida) : null;
   if (typeof values.description !== "string" || values.description.length > 500)
     throw new DataError("La descripción no puede superar los 500 caracteres");
   const description = values.description.trim();
@@ -200,6 +202,11 @@ export async function updateHistoricalItem(
     const current = await db.query("select purchase,purchased_at from historical where list_id=$1 and id=$2::uuid for update", [listId, historicalId]);
     requireRow(current.rowCount);
     const existing = current.rows[0].purchase as Record<string, unknown>;
+    const storedMeasure = Number(existing.medida);
+    const effectiveMeasure = medida ?? (Number.isFinite(storedMeasure) && storedMeasure > 0 ? storedMeasure : 1);
+    if (hasMedida) patch.medida = medida;
+    patch.kg_total = cantidad * effectiveMeasure;
+    patch.precio_kg = precio === null ? null : precio / effectiveMeasure;
     if (categoryId !== null) {
       const category = await db.query(
         "select id from catalog_categories where id=$1 and (not archived or id=$2)",
