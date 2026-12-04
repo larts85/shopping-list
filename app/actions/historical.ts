@@ -94,7 +94,7 @@ export async function getHistorical(page = 0) {
   const { email } = await identity();
   return transaction(email, async (db) => {
     const { rows } = await db.query(
-      `select i.id,i.list_id as list_id,h.name as list_name,h.owner_email,
+      `select i.id,i.list_id as list_id,coalesce(i.purchase->>'list_name',h.name) as list_name,h.owner_email,
               i.purchase,i.purchased_at,c.name as purchase_category_name
        from historical i
        join lists h on h.id=i.list_id
@@ -140,6 +140,10 @@ export async function updateHistoricalItem(
     throw new DataError("Datos del producto inválidos");
   const values = input as Record<string, unknown>;
   const name = text(values.name);
+  const hasCategoryId = Object.hasOwn(values, "id_category");
+  const categoryId = !hasCategoryId || values.id_category == null || values.id_category === "" ? null : text(values.id_category);
+  const hasMedida = Object.hasOwn(values, "medida");
+  const medida = hasMedida ? positive(values.medida) : null;
   if (typeof values.description !== "string" || values.description.length > 500)
     throw new DataError("La descripción no puede superar los 500 caracteres");
   const description = values.description.trim();
@@ -172,6 +176,16 @@ export async function updateHistoricalItem(
     throw new DataError("Tipo de descuento de lista inválido");
   if (listDiscountType === "percent" && listDiscountValue! > 100)
     throw new DataError("El descuento de lista debe estar entre 0 y 100");
+  const hasPurchaseName = Object.hasOwn(values, "purchase_name");
+  const hasListName = Object.hasOwn(values, "list_name");
+  const hasPurchasedAt = Object.hasOwn(values, "purchased_at");
+  const purchaseName = hasPurchaseName ? text(values.purchase_name) : null;
+  const listName = hasListName ? text(values.list_name) : null;
+  if (hasPurchasedAt && (typeof values.purchased_at !== "string" || values.purchased_at.length > 40))
+    throw new DataError("La fecha de compra no es válida");
+  const purchasedAt = hasPurchasedAt ? new Date(values.purchased_at as string) : null;
+  if (purchasedAt && !Number.isFinite(purchasedAt.getTime()))
+    throw new DataError("La fecha de compra no es válida");
 
   return withListEditor(async (db, listId) => {
     const patch: Record<string, unknown> = {
@@ -184,11 +198,55 @@ export async function updateHistoricalItem(
       discount_type: discountType,
       discount_value: discountValue,
     };
-    const current = await db.query("select purchase from historical where list_id=$1 and id=$2::uuid for update", [listId, historicalId]);
+    if (hasCategoryId) patch.id_category = categoryId;
+    const current = await db.query("select purchase,purchased_at from historical where list_id=$1 and id=$2::uuid for update", [listId, historicalId]);
     requireRow(current.rowCount);
     const existing = current.rows[0].purchase as Record<string, unknown>;
+    const storedMeasure = Number(existing.medida);
+    const effectiveMeasure = medida ?? (Number.isFinite(storedMeasure) && storedMeasure > 0 ? storedMeasure : 1);
+    if (hasMedida) patch.medida = medida;
+    patch.kg_total = cantidad * effectiveMeasure;
+    patch.precio_kg = precio === null ? null : precio / effectiveMeasure;
+    if (categoryId !== null) {
+      const category = await db.query(
+        "select id from catalog_categories where id=$1 and (not archived or id=$2)",
+        [categoryId, existing.id_category ?? null],
+      );
+      requireRow(category.rowCount);
+    }
+    const oldPurchasedAt = current.rows[0].purchased_at as Date;
+    const purchaseId = existing.purchase_id;
+    const groupPatch: Record<string, unknown> = {};
+    if (hasPurchaseName) groupPatch.purchase_name = purchaseName;
+    if (hasListName) groupPatch.list_name = listName;
+    if (hasListDiscount && typeof purchaseId !== "string") {
+      groupPatch.list_discount_type = listDiscountType;
+      groupPatch.list_discount_value = listDiscountValue;
+    }
+    if (Object.keys(groupPatch).length) {
+      if (typeof purchaseId === "string") {
+        await db.query(
+          `update historical set purchase=purchase || $3::jsonb,purchased_at=coalesce($4::timestamptz,purchased_at)
+           where list_id=$1 and purchase->>'purchase_id'=$2`,
+          [listId, purchaseId, JSON.stringify(groupPatch), purchasedAt],
+        );
+      } else {
+        await db.query(
+          `update historical set purchase=purchase || $3::jsonb,purchased_at=coalesce($4::timestamptz,purchased_at)
+           where list_id=$1 and purchased_at=$2::timestamptz`,
+          [listId, oldPurchasedAt, JSON.stringify(groupPatch), purchasedAt],
+        );
+      }
+    } else if (purchasedAt) {
+      if (typeof purchaseId === "string") {
+        await db.query("update historical set purchased_at=$3::timestamptz where list_id=$1 and purchase->>'purchase_id'=$2", [listId, purchaseId, purchasedAt]);
+      } else {
+        await db.query("update historical set purchased_at=$3::timestamptz where list_id=$1 and purchased_at=$2::timestamptz", [listId, oldPurchasedAt, purchasedAt]);
+      }
+    }
+    if (hasPurchaseName) patch.purchase_name = purchaseName;
+    if (hasListName) patch.list_name = listName;
     if (hasListDiscount) {
-      const purchaseId = existing.purchase_id;
       if (typeof purchaseId === "string") {
         await db.query(
           `update historical set purchase=purchase || jsonb_build_object('list_discount_type',$3::text,'list_discount_value',$4::numeric)
@@ -222,11 +280,11 @@ export async function updateHistoricalItem(
     return {
       id: result.rows[0].id as string,
       listId,
-      listName: listRecord.rows[0]?.name as string,
+      listName: String(purchase.list_name ?? listRecord.rows[0]?.name ?? ""),
       canEdit: true,
       purchase: {
         ...purchase,
-        category_name: purchase.category_name ?? categoryRecord.rows[0]?.name ?? null,
+        category_name: hasCategoryId ? categoryRecord.rows[0]?.name ?? null : purchase.category_name ?? categoryRecord.rows[0]?.name ?? null,
       },
       purchasedAt: (result.rows[0].purchased_at as Date).toISOString(),
     };

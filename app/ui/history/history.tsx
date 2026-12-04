@@ -10,6 +10,12 @@ import HistoryStatsModal from "./historyStatsModal";
 import { purchaseDate, purchaseHistoryGroupKey } from "@/app/lib/purchaseHistory";
 import type { HistoryItem } from "./historyTypes";
 
+function compareHistoryOrder(left: HistoryItem, right: HistoryItem) {
+  const dateOrder = Date.parse(right.purchasedAt) - Date.parse(left.purchasedAt);
+  if (dateOrder !== 0) return dateOrder;
+  return left.id === right.id ? 0 : left.id < right.id ? 1 : -1;
+}
+
 export default function History() {
   const router = useRouter();
   const [items, setItems] = useState<HistoryItem[]>([]);
@@ -20,6 +26,7 @@ export default function History() {
   const [repeatBusy, setRepeatBusy] = useState("");
   const [editing, setEditing] = useState<HistoryItem | null>(null);
   const [statsKey, setStatsKey] = useState<string | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState("");
   const requestVersion = useRef(0);
 
@@ -90,6 +97,13 @@ export default function History() {
         <HistoryPurchase
           key={key}
           items={purchases}
+          expanded={expandedGroups.has(key)}
+          onToggle={() => setExpandedGroups((current) => {
+            const next = new Set(current);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+          })}
           busy={busy}
           repeatBusy={!!repeatBusy}
           onRepeat={() => void repeat(purchaseHistoryGroupKey(purchases[0]), purchases)}
@@ -108,11 +122,22 @@ export default function History() {
           onSaved={(updated) => {
             setItems((current) => current.map((item) => {
               if (item.id === updated.id) return updated;
-              if (item.listId === updated.listId && item.purchase.purchase_id === updated.purchase.purchase_id && typeof updated.purchase.purchase_id === "string") {
-                return { ...item, purchase: { ...item.purchase, list_discount_type: updated.purchase.list_discount_type, list_discount_value: updated.purchase.list_discount_value } };
+              if (item.listId === updated.listId && purchaseHistoryGroupKey(item) === purchaseHistoryGroupKey(editing)) {
+                return {
+                  ...item,
+                  listName: updated.listName,
+                  purchasedAt: updated.purchasedAt,
+                  purchase: {
+                    ...item.purchase,
+                    purchase_name: updated.purchase.purchase_name,
+                    list_name: updated.purchase.list_name,
+                    list_discount_type: updated.purchase.list_discount_type,
+                    list_discount_value: updated.purchase.list_discount_value,
+                  },
+                };
               }
               return item;
-            }));
+            }).sort(compareHistoryOrder));
             setEditing(null);
           }}
         />

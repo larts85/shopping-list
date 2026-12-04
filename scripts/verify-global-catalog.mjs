@@ -2264,6 +2264,12 @@ try {
     `${beforePartial.name} [${part("day")}/${part("month")}/${part("year")}-${part("hour")}:${part("minute")}:${part("second")}]`,
   );
   checks += 7;
+  const historicalGroupSiblingId = randomUUID();
+  await db.query(
+    `insert into preview_lists.historical(id,list_id,purchase,purchased_at)
+     select $1,list_id,purchase,purchased_at from preview_lists.historical where id=$2`,
+    [historicalGroupSiblingId, archived.id],
+  );
   const editedHistoryItem = await req(
     "/api/historical/item",
     "PATCH",
@@ -2276,6 +2282,77 @@ try {
   assert.equal(editedHistoryItem.purchase.description, "Sin sal");
   assert.equal(editedHistoryItem.purchase.cantidad, 2);
   assert.equal(editedHistoryItem.purchase.precio_total, 84);
+  const editedPurchaseAt = "2026-11-30T12:34:56.000Z";
+  const editedPurchaseMetadata = await req(
+    "/api/historical/item",
+    "PATCH",
+    {
+      id: archived.id,
+      name: "Queso editado",
+      description: "Sin sal",
+      cantidad: 2,
+      medida: 0.5,
+      unit: "un",
+      precio: 42,
+      precio_total: 84,
+      purchase_name: "Compra renombrada",
+      list_name: "Lista histórica renombrada",
+      purchased_at: editedPurchaseAt,
+      id_category: "user-category",
+    },
+    user,
+    200,
+    own. list.id,
+  );
+  assert.equal(editedPurchaseMetadata.purchase.purchase_name, "Compra renombrada");
+  assert.equal(editedPurchaseMetadata.purchase.list_name, "Lista histórica renombrada");
+  assert.equal(editedPurchaseMetadata.listName, "Lista histórica renombrada");
+  assert.equal(editedPurchaseMetadata.purchasedAt, editedPurchaseAt);
+  assert.equal(editedPurchaseMetadata.purchase.id_category, "user-category");
+  assert.equal(editedPurchaseMetadata.purchase.category_name, "Higiene");
+  assert.equal(editedPurchaseMetadata.purchase.medida, 0.5);
+  assert.equal(editedPurchaseMetadata.purchase.precio_kg, 84);
+  assert.equal(editedPurchaseMetadata.purchase.kg_total, 1);
+  const persistedPurchaseGroup = await db.query(
+    `select purchase->>'purchase_name' as purchase_name,purchase->>'list_name' as list_name,purchased_at
+     from preview_lists.historical where list_id=$1 and purchase->>'purchase_id'=$2`,
+    [own. list.id, completed.purchaseId],
+  );
+  assert.equal(persistedPurchaseGroup.rowCount, 2);
+  for (const row of persistedPurchaseGroup.rows) {
+    assert.equal(row.purchase_name, "Compra renombrada");
+    assert.equal(row.list_name, "Lista histórica renombrada");
+    assert.equal(row.purchased_at.toISOString(), editedPurchaseAt);
+  }
+  const persistedMeasure = await db.query(
+    "select purchase->>'medida' as medida,purchase->>'precio_kg' as precio_kg,purchase->>'kg_total' as kg_total from preview_lists.historical where id=$1",
+    [archived.id],
+  );
+  assert.equal(Number(persistedMeasure.rows[0].medida), 0.5);
+  assert.equal(Number(persistedMeasure.rows[0].precio_kg), 84);
+  assert.equal(Number(persistedMeasure.rows[0].kg_total), 1);
+  await db.query("delete from preview_lists.historical where id=$1", [historicalGroupSiblingId]);
+  const refreshedHistory = await req(
+    "/api/historical/get-historical",
+    "GET",
+    undefined,
+    user,
+    200,
+    own. list.id,
+  );
+  const refreshedPurchase = refreshedHistory.items.find((item) => item.id === archived.id);
+  assert.equal(refreshedPurchase.listName, "Lista histórica renombrada");
+  assert.equal(refreshedPurchase.purchase.purchase_name, "Compra renombrada");
+  assert.equal(refreshedPurchase.purchasedAt, editedPurchaseAt);
+  checks += 22;
+  await req(
+    "/api/historical/item",
+    "PATCH",
+    { id: archived.id, name: "Queso editado", description: "Sin sal", cantidad: 2, medida: 0, unit: "un", precio: 42 },
+    user,
+    400,
+    own. list.id,
+  );
   await req(
     "/api/historical/item",
     "PATCH",
