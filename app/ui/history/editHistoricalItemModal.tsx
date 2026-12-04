@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { listFetch } from "@/app/lib/listClient";
 import {
   compatibleUnits,
@@ -10,7 +10,7 @@ import {
 } from "@/app/lib/units";
 import Modal from "@/shared/components/ui/Modal";
 import UnitSelect from "@/shared/components/ui/UnitSelect";
-import type { PurchaseHistoryRecord } from "@/app/lib/purchaseHistory";
+import { purchaseDate, type PurchaseHistoryRecord } from "@/app/lib/purchaseHistory";
 
 type HistoricalItem = PurchaseHistoryRecord & {
   id: string;
@@ -31,6 +31,13 @@ function totalFromUnitPrice(precio: string, cantidad: string) {
   )
     return "";
   return (Math.round((unitPrice * quantity + Number.EPSILON) * 100) / 100).toString();
+}
+
+function toDateTimeLocal(value: string) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export default function EditHistoricalItemModal({
@@ -66,8 +73,23 @@ export default function EditHistoricalItemModal({
   const [discountValue, setDiscountValue] = useState(purchase.discount_value == null ? "" : String(purchase.discount_value));
   const [listDiscountType, setListDiscountType] = useState<"percent" | "amount" | "">(purchase.list_discount_type === "percent" || purchase.list_discount_type === "amount" ? purchase.list_discount_type : "");
   const [listDiscountValue, setListDiscountValue] = useState(purchase.list_discount_value == null ? "" : String(purchase.list_discount_value));
+  const [purchaseName, setPurchaseName] = useState(String(purchase.purchase_name ?? purchaseDate(item)));
+  const [listName, setListName] = useState(String(purchase.list_name ?? item.listName));
+  const [purchasedAt, setPurchasedAt] = useState(toDateTimeLocal(item.purchasedAt));
+  const [categoryId, setCategoryId] = useState(String(purchase.id_category ?? ""));
+  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    void listFetch("/api/categories/get-categories")
+      .then(async (response) => {
+        if (!response.ok) return;
+        const result = await response.json();
+        if (Array.isArray(result)) setCategories(result);
+      })
+      .catch(() => undefined);
+  }, []);
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,6 +99,15 @@ export default function EditHistoricalItemModal({
     }
     if (description.length > 500) {
       setError("La descripción no puede superar los 500 caracteres.");
+      return;
+    }
+    if (!purchaseName.trim() || purchaseName.trim().length > 200 || !listName.trim() || listName.trim().length > 200) {
+      setError("Los nombres de la compra y la lista deben tener entre 1 y 200 caracteres.");
+      return;
+    }
+    const date = new Date(purchasedAt);
+    if (!purchasedAt || !Number.isFinite(date.getTime())) {
+      setError("La fecha de compra no es válida.");
       return;
     }
     const quantity = Number(cantidad);
@@ -113,7 +144,7 @@ export default function EditHistoricalItemModal({
           "content-type": "application/json",
           "X-List-ID": item.listId,
         },
-        body: JSON.stringify({ id: item.id, name, description, cantidad: quantity, unit, precio: price, precio_total: totalPrice, discount_type: discountType || null, discount_value: discountType ? productDiscount : null, list_discount_type: listDiscountType || null, list_discount_value: listDiscountType ? listDiscount : null }),
+        body: JSON.stringify({ id: item.id, name, description, cantidad: quantity, unit, precio: price, precio_total: totalPrice, discount_type: discountType || null, discount_value: discountType ? productDiscount : null, list_discount_type: listDiscountType || null, list_discount_value: listDiscountType ? listDiscount : null, purchase_name: purchaseName.trim(), list_name: listName.trim(), purchased_at: date.toISOString(), id_category: categoryId || null }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "No se pudieron guardar los cambios.");
@@ -129,10 +160,26 @@ export default function EditHistoricalItemModal({
   }
 
   return (
-    <Modal isOpen onClose={() => !saving && onClose()} title="Editar producto histórico">
-      <h2 className="mb-4 text-xl font-semibold">Editar producto histórico</h2>
+    <Modal isOpen onClose={() => !saving && onClose()} title="Editar compra del historial">
+      <h2 className="mb-4 text-xl font-semibold">Editar compra del historial</h2>
       {error && <p role="alert" className="error-notice mb-4">{error}</p>}
       <form onSubmit={save} className="space-y-4">
+        <fieldset className="space-y-4 rounded-lg border border-zinc-200 p-4">
+          <legend className="px-1 text-sm font-semibold">Compra del historial</legend>
+          <label className="block text-sm font-medium">
+            Nombre de la compra
+            <input className="field mt-2" value={purchaseName} maxLength={200} required onChange={(event) => setPurchaseName(event.target.value)} disabled={saving} />
+          </label>
+          <label className="block text-sm font-medium">
+            Nombre de la lista
+            <input className="field mt-2" value={listName} maxLength={200} required onChange={(event) => setListName(event.target.value)} disabled={saving} />
+          </label>
+          <label className="block text-sm font-medium">
+            Fecha de compra
+            <input className="field mt-2" type="datetime-local" value={purchasedAt} required onChange={(event) => setPurchasedAt(event.target.value)} disabled={saving} />
+          </label>
+          <p className="text-xs text-zinc-500">El nombre y la fecha se actualizan en todos los productos de esta compra.</p>
+        </fieldset>
         <label className="block text-sm font-medium">
           Producto
           <input className="field mt-2" value={name} maxLength={200} required onChange={(e) => setName(e.target.value)} disabled={saving} />
@@ -140,6 +187,16 @@ export default function EditHistoricalItemModal({
         <label className="block text-sm font-medium">
           Descripción (opcional)
           <textarea className="field mt-2 min-h-20 resize-y" value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} disabled={saving} />
+        </label>
+        <label className="block text-sm font-medium">
+          Categoría
+          <select className="field mt-2" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} disabled={saving}>
+            <option value="">Sin categoría</option>
+            {categoryId && !categories.some((category) => category.id === categoryId) && (
+              <option value={categoryId}>{String(purchase.category_name ?? purchase.category ?? "Categoría actual")}</option>
+            )}
+            {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+          </select>
         </label>
         <div className="grid grid-cols-2 gap-4">
           <label className="text-sm font-medium">

@@ -99,7 +99,8 @@ actualización.
 | -------------------------------------------------- | --- | --- |
 | Consultar el historial de compras       | Sí | No |
 | Paginar el historial de compras         | Sí | No |
-| Editar artículos del historial          | Sí | No |
+| Consultar compras históricas plegadas inicialmente y expandir o contraer cada compra | Sí | No |
+| Editar artículos y datos de compra del historial (nombre de compra/lista, fecha, categoría, descripción, cantidad, unidad, precios y descuentos) | Sí | No |
 | Editar precios y descuentos por producto y de la compra completa en compras finalizadas | Sí | No |
 | Repetir una compra anterior             | Sí | No |
 | Consultar total y estadísticas de una compra (resumen, categorías y unidades) | Sí | No |

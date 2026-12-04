@@ -15,6 +15,8 @@ function displayTotal(items: HistoryItem[]) {
 
 export default function HistoryPurchase({
   items,
+  expanded,
+  onToggle,
   busy,
   repeatBusy,
   onRepeat,
@@ -22,6 +24,8 @@ export default function HistoryPurchase({
   onEdit,
 }: {
   items: HistoryItem[];
+  expanded: boolean;
+  onToggle: () => void;
   busy: boolean;
   repeatBusy: boolean;
   onRepeat: () => void;
@@ -36,19 +40,24 @@ export default function HistoryPurchase({
   return (
     <section className="panel">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="break-words text-lg font-semibold">{title}</h2>
-          <div className="mt-2 space-y-1 text-sm text-zinc-500">
-            <p>Lista: {first.listName}</p>
-            <p>
+        <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={expanded} aria-controls={`history-purchase-${first.id}`} onClick={onToggle}>
+          <span className="flex items-start gap-3">
+            <span className="mt-1 text-zinc-500" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+            <span className="min-w-0">
+              <span className="block break-words text-lg font-semibold">{title}</span>
+              <span className="mt-2 block space-y-1 text-sm text-zinc-500">
+                <span className="block">Lista: {first.listName}</span>
+                <span className="block">
               {new Intl.DateTimeFormat("es-AR", {
                 dateStyle: "long",
                 timeStyle: "medium",
                 timeZone: "America/Argentina/Buenos_Aires",
               }).format(new Date(first.purchasedAt))}
-            </p>
-          </div>
-        </div>
+                </span>
+              </span>
+            </span>
+          </span>
+        </button>
         <div className="flex flex-wrap items-center justify-end gap-2 sm:max-w-[28rem]">
           <div
             className="mr-1 text-right"
@@ -100,7 +109,7 @@ export default function HistoryPurchase({
           />
         </div>
       </div>
-      <ul className="mt-5 divide-y divide-zinc-100">
+      {expanded && <ul id={`history-purchase-${first.id}`} className="mt-5 divide-y divide-zinc-100">
         {items.map((item) => (
           <li key={item.id} className="flex flex-wrap justify-between gap-3 py-3">
             <div>
@@ -134,7 +143,7 @@ export default function HistoryPurchase({
             </div>
           </li>
         ))}
-      </ul>
+      </ul>}
     </section>
   );
 }
